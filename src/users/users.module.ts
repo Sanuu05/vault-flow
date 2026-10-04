@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RolesGuard } from './guards/roles.guard';
 import { PassportModule } from '@nestjs/passport';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtModule } from '@nestjs/jwt';
@@ -15,7 +16,7 @@ import { JwtModule } from '@nestjs/jwt';
     signOptions: { expiresIn: '1d' },
   })],
   controllers: [UsersController],
-  providers: [UsersService, JwtStrategy, JwtAuthGuard],
+  providers: [UsersService, JwtStrategy, JwtAuthGuard, RolesGuard],
   exports: [UsersService, JwtModule, PassportModule]
 })
 export class UsersModule { }

@@ -18,20 +18,27 @@ import { CreateUserDto, GetUsersDto, LoginDto, UpdateUserDto } from './dto/user.
 import { Public } from './decorators/public.decorator';
 import { AuthenticatedUser, CurrentUser } from './decorators/current-decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RolesGuard } from './guards/roles.guard';
+import { Roles } from './decorators/roles.decorator';
+import { UserRole } from 'generated/prisma/enums';
 
 @Controller('api/v1/user')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
     constructor(private readonly userService: UsersService) { }
 
-    // 🔓 PUBLIC: Register a new user
+    // ─────────────────────────────────────────────────
+    // PUBLIC ROUTES
+    // ─────────────────────────────────────────────────
+
+    // 🔓 Register — used during onboarding only
     @Public()
     @Post()
     create(@Body() dto: CreateUserDto) {
         return this.userService.createUser(dto);
     }
 
-    // 🔓 PUBLIC: Login and receive a JWT
+    // 🔓 Login
     @Public()
     @HttpCode(HttpStatus.OK)
     @Post('login')
@@ -39,39 +46,55 @@ export class UsersController {
         return this.userService.login(dto);
     }
 
-    // 🔒 PROTECTED: Current user profile
+    // ─────────────────────────────────────────────────
+    // PROTECTED ROUTES — any authenticated user
+    // ─────────────────────────────────────────────────
+
+    // 🔒 Own profile (every role)
     @Get('me')
     getProfile(@CurrentUser() user: AuthenticatedUser) {
         return user;
     }
 
-    // 🔒 PROTECTED: All users in the caller's org
+    // ─────────────────────────────────────────────────
+    // PROTECTED ROUTES — ADMIN or OWNER only
+    // ─────────────────────────────────────────────────
+
+    // 🔒 List team members
     @Get()
+    @Roles(UserRole.ADMIN, UserRole.OWNER)
     findAll(@Req() req: any, @Query() query: GetUsersDto) {
-        // Prefer the JWT org so the caller can't enumerate other orgs
         const organizationId = req.user.organizationId;
         return this.userService.findAll({ ...query, organizationId });
     }
 
-    // 🔒 PROTECTED: Single user by ID (scoped to caller's org)
+    // 🔒 Single team member by ID
     @Get(':id')
+    @Roles(UserRole.ADMIN, UserRole.OWNER)
     findOne(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
         return this.userService.findOne(req.user.organizationId, { id });
     }
 
-    // 🔒 PROTECTED: Update name / role / password
+    // 🔒 Update name / role / password
+    //    Service enforces: ADMIN cannot touch OWNER accounts or promote to OWNER
     @Patch(':id')
+    @Roles(UserRole.ADMIN, UserRole.OWNER)
     update(
         @Req() req: any,
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: UpdateUserDto,
     ) {
-        return this.userService.updateUser(req.user.organizationId, id, dto);
+        return this.userService.updateUser(req.user.organizationId, req.user.id, req.user.role, id, dto);
     }
 
-    // 🔒 PROTECTED: Delete a user (cannot delete self)
+    // ─────────────────────────────────────────────────
+    // PROTECTED ROUTES — OWNER only
+    // ─────────────────────────────────────────────────
+
+    // 🔒 Delete user — OWNER only, cannot delete self
     @HttpCode(HttpStatus.NO_CONTENT)
     @Delete(':id')
+    @Roles(UserRole.OWNER)
     remove(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
         return this.userService.deleteUser(req.user.organizationId, req.user.id, id);
     }

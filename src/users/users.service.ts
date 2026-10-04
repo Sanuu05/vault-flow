@@ -1,6 +1,7 @@
 import {
     BadRequestException,
     ConflictException,
+    ForbiddenException,
     Injectable,
     NotFoundException,
     UnauthorizedException,
@@ -11,6 +12,7 @@ import * as bcrypt from 'bcrypt';
 import { plainToInstance } from 'class-transformer';
 import { JwtPayload } from './strategies/jwt.strategy';
 import { JwtService } from '@nestjs/jwt';
+import { UserRole } from 'generated/prisma/enums';
 
 @Injectable()
 export class UsersService {
@@ -123,8 +125,29 @@ export class UsersService {
     }
 
     // 5. UPDATE USER (name, role, or password)
-    async updateUser(organizationId: string, id: string, dto: UpdateUserDto) {
-        await this.findOne(organizationId, { id });
+    //    callerRole is the role of the person making the request:
+    //    - OWNER can edit anyone and change any role
+    //    - ADMIN can edit ADMIN/STAFF accounts only; cannot promote to OWNER
+    async updateUser(
+        organizationId: string,
+        callerId: string,
+        callerRole: UserRole,
+        targetId: string,
+        dto: UpdateUserDto,
+    ) {
+        const target = await this.findOne(organizationId, { id: targetId });
+
+        // ADMIN restrictions
+        if (callerRole === UserRole.ADMIN) {
+            // Cannot edit an OWNER account (even to change name/password)
+            if (target.role === UserRole.OWNER) {
+                throw new ForbiddenException('Admins cannot edit Owner accounts.');
+            }
+            // Cannot promote someone to OWNER
+            if (dto.role === UserRole.OWNER) {
+                throw new ForbiddenException('Admins cannot promote users to Owner.');
+            }
+        }
 
         const updateData: Record<string, any> = {};
         if (dto.name !== undefined) updateData.name = dto.name;
@@ -135,12 +158,13 @@ export class UsersService {
         }
 
         const updated = await this.prisma.user.update({
-            where: { id },
+            where: { id: targetId },
             data: updateData,
         });
 
         return plainToInstance(UserResponseDto, updated);
     }
+
 
     // 6. DELETE USER (cannot delete self)
     async deleteUser(organizationId: string, callerId: string, targetId: string) {
