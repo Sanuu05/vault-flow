@@ -60,7 +60,6 @@ export class OrdersService {
                     status: OrderStatus.RESERVED,
                     items: {
                         create: dto.items.map((item) => ({
-                            organizationId,
                             productId: item.productId,
                             quantity: item.quantity,
                             unitPrice: item.unitPrice,
@@ -175,7 +174,10 @@ export class OrdersService {
                 const updatedOrder = await tx.order.update({
                     where: { id },
                     data: { status: dto.status },
-                    include: { items: { include: { product: true } } },
+                    include: {
+                        warehouse: { select: { id: true, name: true, code: true } },
+                        items: { include: { product: true } },
+                    },
                 });
 
                 for (const item of order.items) {
@@ -211,7 +213,10 @@ export class OrdersService {
         return await this.prisma.order.update({
             where: { id },
             data: { status: dto.status },
-            include: { items: { include: { product: true } } },
+            include: {
+                warehouse: { select: { id: true, name: true, code: true } },
+                items: { include: { product: true } },
+            },
         });
     }
 }

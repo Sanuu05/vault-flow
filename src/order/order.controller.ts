@@ -22,7 +22,7 @@ export class OrderController {
     // POST /api/v1/orders
     @Post()
     create(@Req() req: any, @Body() dto: CreateOrderDto) {
-        const { organizationId, id: userId } = req.user;
+        const { organizationId, userId } = req.user;
         return this.ordersService.createOrder(organizationId, userId, dto);
     }
 
@@ -45,7 +45,7 @@ export class OrderController {
         @Param('id', ParseUUIDPipe) id: string,
         @Body() dto: UpdateOrderStatusDto,
     ) {
-        const { organizationId, id: userId } = req.user;
+        const { organizationId, userId } = req.user;
         return this.ordersService.updateOrderStatus(organizationId, id, dto, userId);
     }
 }
