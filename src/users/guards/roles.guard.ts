@@ -24,7 +24,7 @@ export class RolesGuard implements CanActivate {
 
         const { user } = context.switchToHttp().getRequest();
         if (!user) throw new ForbiddenException('Not authenticated.');
-
+        console.log({ user })
         const callerRank = ROLE_RANK[user.role as UserRole] ?? -1;
         const hasAccess = requiredRoles.some((r) => callerRank >= ROLE_RANK[r]);
 

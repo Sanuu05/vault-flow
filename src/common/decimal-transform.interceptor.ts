@@ -14,6 +14,8 @@ import { map } from 'rxjs/operators';
 function transformDecimals(value: unknown): unknown {
     if (value === null || value === undefined) return value;
 
+    if (value instanceof Date) return value;
+
     // Detect Decimal.js internal object: { s: number, e: number, d: number[] }
     if (
         typeof value === 'object' &&

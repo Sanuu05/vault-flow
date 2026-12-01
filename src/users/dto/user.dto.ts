@@ -34,7 +34,7 @@ export class CreateUserDto {
     role: UserRole = UserRole.WAREHOUSE_STAFF
 }
 export class GetUsersDto {
-    @IsUUID()
+    // @IsUUID()
     @IsOptional() // Controller always sets this from the JWT — no need to require it in the query string
     organizationId: string
 
