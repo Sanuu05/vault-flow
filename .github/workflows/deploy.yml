@@ -1,0 +1,82 @@
+name: CI/CD Deploy VaultFlow Server
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install
+      - run: DATABASE_URL="postgresql://postgres:postgres@localhost:5432/valtflow" npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  deploy:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install
+
+      - name: Run Prisma Migrations on RDS
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Docker image to ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build -t $ECR_REGISTRY/vaultflow-server:${{ github.sha }} -t $ECR_REGISTRY/vaultflow-server:latest .
+          docker push $ECR_REGISTRY/vaultflow-server:${{ github.sha }}
+          docker push $ECR_REGISTRY/vaultflow-server:latest
+
+      - name: Build environment variables JSON
+        id: envjson
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
+        run: |
+          JSON=$(jq -c -n \
+            --arg db "$DATABASE_URL" \
+            --arg jwt "$JWT_SECRET" \
+            --arg cors "$CORS_ORIGIN" \
+            '[{"name":"PORT","value":"3001"},{"name":"NODE_ENV","value":"production"},{"name":"DATABASE_URL","value":$db},{"name":"JWT_SECRET","value":$jwt},{"name":"CORS_ORIGIN","value":$cors}]')
+          echo "vars=$JSON" >> $GITHUB_OUTPUT
+
+      - name: Deploy to Amazon ECS Express Mode
+        uses: aws-actions/amazon-ecs-deploy-express-service@v1
+        with:
+          service-name: vaultflow-server
+          image: ${{ steps.login-ecr.outputs.registry }}/vaultflow-server:${{ github.sha }}
+          execution-role-arn: arn:aws:iam::536377293444:role/ecsTaskExecutionRole
+          infrastructure-role-arn: arn:aws:iam::536377293444:role/ecsInfrastructureRoleForExpressServices
+          container-port: '3001'
+          health-check-path: '/'
+          environment-variables: ${{ steps.envjson.outputs.vars }}
