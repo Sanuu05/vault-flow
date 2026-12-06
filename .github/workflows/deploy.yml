@@ -75,8 +75,8 @@ jobs:
         with:
           service-name: vaultflow-server
           image: ${{ steps.login-ecr.outputs.registry }}/vaultflow-server:${{ github.sha }}
-          execution-role-arn: arn:aws:iam::536377293444:role/ecsTaskExecutionRole
-          infrastructure-role-arn: arn:aws:iam::536377293444:role/ecsInfrastructureRoleForExpressServices
+          execution-role-arn: arn:aws:iam::536377293444:role/service-role/ecsTaskExecutionRole
+          infrastructure-role-arn: arn:aws:iam::536377293444:role/service-role/ecsInfrastructureRoleForExpressServices
           container-port: '3001'
           health-check-path: '/'
           environment-variables: ${{ steps.envjson.outputs.vars }}
